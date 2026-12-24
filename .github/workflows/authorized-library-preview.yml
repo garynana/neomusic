@@ -1,0 +1,83 @@
+name: Authorized library preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["preview/authorized-library"]
+    paths:
+      - 'NeoMusic/**'
+      - 'NeoMusicTests/AuthorizedLibrarySourceTests.swift'
+      - 'scripts/**'
+      - '.github/workflows/authorized-library-preview.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: authorized-library-preview
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.repository == 'garynana/neomusic' && github.ref == 'refs/heads/preview/authorized-library'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build unsigned IPA
+        run: bash scripts/release.sh
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: NeoMusic-authorized-library-preview-unsigned
+          path: |
+            dist/*.ipa
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+      - name: Run focused unit tests where simulator is available
+        shell: bash
+        run: |
+          set -euo pipefail
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next((v["udid"] for k,vs in d.items() if "iOS-27" in k for v in vs if v["isAvailable"] and "iPhone" in v["name"]), ""))')
+          if [[ -z "$udid" ]]; then
+            echo "No compatible iPhone simulator; device build verified, targeted tests not run." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          xcodebuild -project NeoMusic.xcodeproj -scheme NeoMusic -configuration Debug \
+            -destination "platform=iOS Simulator,id=$udid" \
+            -derivedDataPath build/release/TestDerivedData \
+            -only-testing:NeoMusicTests/AuthorizedLibrarySourceTests \
+            CODE_SIGNING_ALLOWED=NO test 2>&1 | tee build/release/authorized-library-tests.log
+      - name: Create unpublished draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="preview-authorized-library-${GITHUB_SHA:0:12}"
+          if gh release view "$tag" --json isDraft --jq '.isDraft' >/dev/null 2>&1; then
+            test "$(gh release view "$tag" --json isDraft --jq '.isDraft')" = "true"
+            echo "Existing draft preserved; build artifact is available."
+          else
+            gh release create "$tag" dist/*.ipa dist/SHA256SUMS.txt \
+              --draft --target "$GITHUB_SHA" \
+              --title "NeoMusic 授权曲库测试版" \
+              --notes "未签名 IPA，供个人测试。仅支持授权本地曲库清单与音质选择，不包含任何第三方音源密钥、受限音乐接口或音乐文件。此版本尚未正式发布。"
+          fi
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: preview-build-logs
+          path: |
+            build/release/xcodebuild.log
+            build/release/authorized-library-tests.log
+          if-no-files-found: warn
+          retention-days: 7
