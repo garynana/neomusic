@@ -85,7 +85,8 @@ def check_source(relative: Path, text: str) -> list[str]:
     if not netease and re.search(r"\b(?:HTTPCookieStorage|SecItem\w+|CommonCrypto)\b", text):
         errors.append("account transport and credentials belong in Core/Netease")
     release_service = relative == Path("NeoMusic/Core/AppReleaseService.swift")
-    if not (netease or release_service) and re.search(r"\b(?:URLSession|NSURLSession)\b", text):
+    manifest_service = relative == Path("NeoMusic/Core/Library/AuthorizedLibrarySource.swift")
+    if not (netease or release_service or manifest_service) and re.search(r"\b(?:URLSession|NSURLSession)\b", text):
         errors.append("account transport and credentials belong in Core/Netease")
     if not (netease or account_ui or release_service) and re.search(r"\b(?:URLRequest|HTTPCookie|WKWebView|WKWebsiteDataStore|WebPage)\b", text):
         errors.append("account requests and website authentication are outside the account boundary")

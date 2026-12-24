@@ -4,14 +4,26 @@ struct MusicQualitySettingsPage: View {
     @Bindable var music: NeteaseMusicStore
     var downloads: NeteaseDownloadStore? = nil
     @Environment(\.songRowPlayback) private var playback
+    @Environment(\.authorizedLibrarySource) private var authorizedSource
+    @Environment(\.libraryToastCenter) private var toasts
 
     var body: some View {
         Form {
-            Section("流播放音质") {
-                qualityPicker("Wi-Fi 播放", selection: $music.wifiQuality)
-                    .accessibilityIdentifier("quality.wifi")
-                qualityPicker("蜂窝网络播放", selection: $music.cellularQuality)
-                    .accessibilityIdentifier("quality.cellular")
+            if let authorizedSource {
+                let current = (playback as? NowPlayingModel).flatMap { $0.hasCurrent ? $0.current.onlineSongID : nil }
+                AuthorizedLibrarySourceSection(source: authorizedSource, currentCatalogID: current) {
+                    (playback as? NowPlayingModel)?.reloadCurrentResource { message in
+                        toasts?.show(.error("音源切换失败，继续使用原音源。\(message)"))
+                    }
+                }
+            }
+            if authorizedSource?.manifest == nil {
+                Section("流播放音质") {
+                    qualityPicker("Wi-Fi 播放", selection: $music.wifiQuality)
+                        .accessibilityIdentifier("quality.wifi")
+                    qualityPicker("蜂窝网络播放", selection: $music.cellularQuality)
+                        .accessibilityIdentifier("quality.cellular")
+                }
             }
             if let model = playback as? NowPlayingModel {
                 @Bindable var model = model
@@ -46,6 +58,9 @@ struct MusicQualitySettingsPage: View {
 
     static func actualQuality(for model: NowPlayingModel?) -> String {
         guard let model, model.hasCurrent else { return "未在播放在线歌曲" }
+        if let actual = AuthorizedLibrarySource.actualQuality(model.actualQuality) {
+            return "授权曲库（\(actual)）"
+        }
         if model.displaysDownloadedQuality() {
             if let value = model.actualQuality {
                 let title = NeteaseMusicQuality(rawValue: value)?.title ?? value

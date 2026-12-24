@@ -122,6 +122,7 @@ struct NeoMusicApp: App {
         runtime.container.app
             .overlay { LaunchReveal() }
             .environment(account)
+            .environment(\.authorizedLibrarySource, runtime.container.authorizedSource)
             .environment(\.homeMusicIntegration, home)
             .environment(\.artistMusicIntegration, artists)
             .environment(\.searchMusicIntegration, search)

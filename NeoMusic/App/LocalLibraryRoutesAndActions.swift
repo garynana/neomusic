@@ -61,6 +61,10 @@ extension AppContainer {
                 return !self.favoriteRequiresAccount(song)
             }, audioQuality: { id in
                 guard self.player.hasCurrent, self.player.current.id == id else { return nil }
+                if let detail = AuthorizedLibrarySource.actualQuality(self.player.actualQuality),
+                   let url = self.player.loadedAudioFileURL {
+                    return PlayerAudioQuality.localFile(url, detail: "授权曲库 · " + detail)
+                }
                 let downloadedPath = self.songLibrary.downloadedFileID?(id)
                 let isDownloaded = self.player.displaysDownloadedQuality(fileExists: downloadedPath != nil)
                 if isDownloaded || !self.player.current.isOnline {

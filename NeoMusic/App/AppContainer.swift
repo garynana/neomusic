@@ -24,6 +24,7 @@ final class AppContainer {
                             isFavorite: true, isPinned: true, isSystem: true)
     ])
     let downloads = LibraryDownloads()
+    let authorizedSource: AuthorizedLibrarySource
     let toasts = LibraryToastCenter()
     let pinnedAlbums: LibrarySelectionSet
     let pinnedOrder = PinnedOrderStore()
@@ -53,6 +54,7 @@ final class AppContainer {
          documents: URL = .documentsDirectory,
          store: URL = AppStoragePaths.library,
          backdropPreparer: AlbumArtworkBackdropPreparer = .shared) {
+        self.authorizedSource = AuthorizedLibrarySource(defaults: albumDefaults, musicRoot: AppStoragePaths.musicDirectory(in: documents))
         self.documentsDirectory = documents
         self.libraryStoreDirectory = store
         self.backdropPreparer = backdropPreparer
