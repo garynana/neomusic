@@ -1,0 +1,48 @@
+# Personal free macOS M2 build. Manual builds only; no signing or publishing.
+workflows:
+  neomusic-authorized-library-preview:
+    name: NeoMusic v0.3.3 unsigned preview
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: "27.1"
+    scripts:
+      - name: Verify branch and Xcode
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          test "${CM_BRANCH:-}" = "preview/authorized-library-v033"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+      - name: Ensure XcodeGen is available
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen --version
+      - name: Build and verify unsigned IPA
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          bash scripts/release.sh
+          (cd dist && shasum -a 256 -c SHA256SUMS.txt)
+      - name: Focused authorized library tests
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          mkdir -p build/release
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next((v["udid"] for k,vs in d.items() if "iOS-27" in k for v in vs if v["isAvailable"] and "iPhone" in v["name"]), ""))')
+          if [[ -z "$udid" ]]; then
+            echo "No compatible iPhone simulator; device build verified, targeted tests not run." | tee build/release/authorized-library-tests.log
+            exit 0
+          fi
+          xcodebuild -project NeoMusic.xcodeproj -scheme NeoMusic -configuration Debug \
+            -destination "platform=iOS Simulator,id=$udid" \
+            -derivedDataPath build/release/TestDerivedData \
+            -only-testing:NeoMusicTests/AuthorizedLibrarySourceTests \
+            CODE_SIGNING_ALLOWED=NO test 2>&1 | tee build/release/authorized-library-tests.log
+    artifacts:
+      - dist/*.ipa
+      - dist/SHA256SUMS.txt
+      - build/release/xcodebuild.log
+      - build/release/authorized-library-tests.log
