@@ -132,9 +132,12 @@ final class OnlineLibraryIntegration {
         container.runtime.onLibraryRestored = { [weak self] in
             self?.publish()
         }
-        container.runtime.configureOnlineResolver { [weak music] id in
+        container.runtime.configureOnlineResolver { [weak music, weak container] id in
             guard let music, let parts = OnlineSongIdentity.parse(id), music.userID == parts.owner else {
                 throw NeteaseAccountError.authenticationRequired
+            }
+            if let source = container?.authorizedSource, source.manifest != nil {
+                return try source.resource(for: parts.song, trackID: id)
             }
             let stream = try await music.stream(songID: parts.song)
             if let cached = music.cachedStreamURL(owner: parts.owner, songID: parts.song, stream: stream) {
@@ -146,12 +149,12 @@ final class OnlineLibraryIntegration {
                                     streamCache: cacheConfig)
         }
         container.player.onPlaybackConfirmed = { [weak account, weak container, weak music] song, collection in
-            guard let account, let container, let music,
+            guard let account, let container, let music, container.authorizedSource.manifest == nil,
                   let target = Self.resolveReportingTarget(song, collection: collection, account: account, container: container) else { return }
             music.recordPlaybackStart(ownerID: target.ownerID, songID: target.songID, sourceID: target.sourceID)
         }
         container.player.onPlaybackFinished = { [weak account, weak container, weak music] event in
-            guard let account, let container, let music,
+            guard let account, let container, let music, container.authorizedSource.manifest == nil,
                   let target = Self.resolveReportingTarget(event.song, collection: event.collection, account: account, container: container) else { return }
             music.recordPlaybackDuration(
                 ownerID: target.ownerID,
