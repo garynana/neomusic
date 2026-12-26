@@ -20,6 +20,15 @@ workflows:
           set -euo pipefail
           command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
           xcodegen --version
+      - name: Ensure Metal Toolchain is available
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          if ! xcrun --sdk iphoneos metal --version; then
+            xcodebuild -downloadComponent metalToolchain
+            xcrun --kill-cache
+          fi
+          xcrun --sdk iphoneos metal --version
       - name: Build and verify unsigned IPA
         script: |
           #!/bin/bash
